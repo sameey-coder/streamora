@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { moviePath } from '../../routes/paths.js'
@@ -6,10 +7,24 @@ import FavouriteButton from './FavouriteButton.jsx'
 import TmdbImage from './TmdbImage.jsx'
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
+const HOVER_DELAY = 250
 
-function MovieCard({ movie, expanded = false, active = false, onEnter, onLeave }) {
+function MovieCard({
+  movie,
+  expanded: expandedProp,
+  active: activeProp,
+  onEnter,
+  onLeave,
+  overlay = false,
+}) {
   const location = useLocation()
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
+  const [localExpanded, setLocalExpanded] = useState(false)
+  const [localActive, setLocalActive] = useState(false)
+  const timerRef = useRef(null)
+  const managed = typeof onEnter === 'function' && typeof onLeave === 'function'
+  const expanded = managed ? expandedProp : localExpanded
+  const active = managed ? activeProp : localActive
   const title = movie.title || movie.original_title
   const releaseDate = movie.release_date || null
   const hasRating = movie.vote_count > 0 && movie.vote_average > 0
@@ -17,6 +32,36 @@ function MovieCard({ movie, expanded = false, active = false, onEnter, onLeave }
   const year = releaseDate ? releaseDate.slice(0, 4) : null
   const match = hasRating ? Math.min(95, Math.max(70, Math.round(movie.vote_average * 10))) : null
   const genres = Array.isArray(movie.genre_ids) && movie.genre_ids.length > 0 ? movie.genre_ids.slice(0, 3) : null
+
+  function clearTimer() {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  function handleEnter() {
+    if (managed) {
+      onEnter()
+      return
+    }
+    clearTimer()
+    setLocalActive(true)
+    timerRef.current = setTimeout(() => {
+      setLocalExpanded(true)
+      timerRef.current = null
+    }, HOVER_DELAY)
+  }
+
+  function handleLeave() {
+    if (managed) {
+      onLeave()
+      return
+    }
+    clearTimer()
+    setLocalActive(false)
+    setLocalExpanded(false)
+  }
 
   if (!isDesktop) {
     return (
@@ -66,16 +111,20 @@ function MovieCard({ movie, expanded = false, active = false, onEnter, onLeave }
   const base = 'w-36 sm:w-40 lg:w-44'
   const wide = 'w-[360px] sm:w-[380px] lg:w-[400px]'
   const liWidth = expanded ? wide : base
+  const anchorWidth = overlay ? base : liWidth
 
   return (
     <li
-      className={`${liWidth} group relative shrink-0`}
-      onMouseEnter={onEnter}
-      onMouseLeave={onLeave}
+      className={`${anchorWidth} group relative shrink-0 ${overlay ? 'overflow-visible' : ''}`}
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+      onFocus={handleEnter}
+      onBlur={handleLeave}
     >
+      {overlay ? <div className="min-h-[17rem] w-full rounded-lg sm:min-h-[19rem] lg:min-h-[21rem]" aria-hidden="true" /> : null}
       <div
-        className={`relative h-full rounded-lg border border-neutral-800 bg-neutral-900 shadow-sm transition-all duration-200 ease-out ${
-          active || expanded ? '-translate-y-1 scale-[1.06] border-red-500/80 shadow-xl shadow-red-900/40 shadow-black/50' : ''
+        className={`${overlay ? 'absolute left-0 top-0 z-20' : 'relative'} ${overlay && !expanded ? 'w-full' : ''} ${overlay && expanded ? wide : ''} h-auto rounded-lg border border-neutral-800 bg-neutral-900 shadow-sm transition-all duration-200 ease-out ${
+          active || expanded ? 'z-30 -translate-y-1 scale-[1.06] border-red-500/80 shadow-xl shadow-red-900/40 shadow-black/50' : ''
         }`}
       >
         <div className="flex h-56 sm:h-64 lg:h-72">
@@ -131,7 +180,7 @@ function MovieCard({ movie, expanded = false, active = false, onEnter, onLeave }
             </div>
           </div>
         </div>
-        <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-red-500/40 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100" />
+        <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-red-500/40 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-within:opacity-100" />
         <FavouriteButton movie={movie} className={`absolute top-2 right-2 z-10 shadow-sm transition-opacity duration-200 ${expanded ? 'opacity-0' : 'opacity-100'}`} />
       </div>
     </li>

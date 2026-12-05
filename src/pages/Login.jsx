@@ -20,13 +20,14 @@ function Login() {
   const [validation, setValidation] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const redirectPath = getSafeRedirectPath(location.state?.from)
+  const redirectPlanId = typeof location.state?.planId === 'string' ? location.state.planId : null
   const locationMessage = typeof location.state?.message === 'string' ? location.state.message : null
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate(redirectPath, { replace: true })
+      navigate(redirectPath, { replace: true, state: redirectPlanId ? { planId: redirectPlanId } : undefined })
     }
-  }, [isAuthenticated, navigate, redirectPath])
+  }, [isAuthenticated, navigate, redirectPath, redirectPlanId])
 
   function validate(values) {
     const errors = {}
@@ -49,7 +50,7 @@ function Login() {
     setIsSubmitting(true)
     try {
       await login({ email: form.email, password: form.password })
-      navigate(redirectPath, { replace: true })
+      navigate(redirectPath, { replace: true, state: redirectPlanId ? { planId: redirectPlanId } : undefined })
     } catch (err) {
       setValidation({ submit: err?.message || 'Invalid email or password' })
     } finally {

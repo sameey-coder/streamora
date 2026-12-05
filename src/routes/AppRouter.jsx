@@ -33,7 +33,7 @@ const routes = [
       { path: PATHS.register, element: <Register /> },
       { path: PATHS.favourites, element: <RequireAuth><Favourites /></RequireAuth> },
       { path: PATHS.history, element: <RequireAuth><WatchHistory /></RequireAuth> },
-      { path: PATHS.subscription, element: <RequireAuth><SubscriptionPlans /></RequireAuth> },
+      { path: PATHS.subscription, element: <SubscriptionPlans /> },
       { path: PATHS.payment, element: <RequireAuth><Payment /></RequireAuth> },
       { path: PATHS.paymentSuccess, element: <RequireAuth><PaymentSuccess /></RequireAuth> },
       { path: PATHS.paymentCancel, element: <RequireAuth><PaymentCancel /></RequireAuth> },

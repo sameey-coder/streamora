@@ -9,7 +9,7 @@ const MIN_QUERY_LENGTH = 2
 const SEARCH_DEBOUNCE_MS = 400
 
 const GRID_CLASSES =
-  'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+  'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 items-start'
 
 function SearchIcon() {
   return (
@@ -220,7 +220,7 @@ function BrowseMovies() {
 
           <ul className={GRID_CLASSES}>
             {visibleMovies.map((movie) => (
-              <MovieCard key={movie.id} movie={movie} />
+              <MovieCard key={movie.id} movie={movie} overlay />
             ))}
           </ul>
         </>

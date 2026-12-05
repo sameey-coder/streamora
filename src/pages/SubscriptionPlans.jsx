@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import PageShell from '../components/common/PageShell.jsx'
 import Button from '../components/ui/Button.jsx'
+import { useAuthSession } from '../hooks/useAuthSession.js'
 import { useSubscription } from '../hooks/useSubscription.js'
 import { PATHS } from '../routes/paths.js'
 
@@ -24,16 +25,29 @@ const PLANS = [
 ]
 
 function SubscriptionPlans() {
+  const { isAuthenticated } = useAuthSession()
   const { selectedPlan, refreshSubscription } = useSubscription()
   const navigate = useNavigate()
   const location = useLocation()
   const notice = location.state?.notice
 
   useEffect(() => {
-    refreshSubscription()
-  }, [refreshSubscription])
+    if (isAuthenticated) {
+      refreshSubscription()
+    }
+  }, [isAuthenticated, refreshSubscription])
 
   function handleSelect(plan) {
+    if (!isAuthenticated) {
+      navigate(PATHS.login, {
+        state: {
+          from: PATHS.payment,
+          planId: plan.id,
+          message: 'Log in to continue with your selected plan.',
+        },
+      })
+      return
+    }
     navigate(PATHS.payment, { state: { planId: plan.id } })
   }
 
