@@ -11,6 +11,8 @@ import MobileNavMenu, { MOBILE_MENU_ID } from './MobileNavMenu.jsx'
 import NavLinkItem from './NavLinkItem.jsx'
 import UserMenu from './UserMenu.jsx'
 
+const PROTECTED_NAV_PATHS = new Set([PATHS.favourites, PATHS.history])
+
 const TAILWIND_XL_QUERY = '(min-width: 1280px)'
 
 function MenuIcon() {
@@ -44,6 +46,12 @@ function Navbar() {
     logout()
     setLogoutOpen(false)
     navigate(PATHS.login)
+  }
+
+  function handlePrimaryNavClick(event, to) {
+    if (isAuthenticated || !PROTECTED_NAV_PATHS.has(to)) return
+    event.preventDefault()
+    navigate(PATHS.login, { state: { from: to } })
   }
 
   useEffect(() => {
@@ -85,7 +93,7 @@ function Navbar() {
           <ul className="hidden items-center gap-1 lg:flex xl:gap-2">
             {PRIMARY_LINKS.map(({ to, label, end }) => (
               <li key={to}>
-                <NavLinkItem to={to} end={end} className="px-2.5 py-2 text-sm xl:text-base">
+                <NavLinkItem to={to} end={end} className="px-2.5 py-2 text-sm xl:text-base" onClick={(event) => handlePrimaryNavClick(event, to)}>
                   {label}
                 </NavLinkItem>
               </li>
@@ -112,6 +120,7 @@ function Navbar() {
             <NavLinkItem
               to={PATHS.favourites}
               className="hidden items-center rounded-md px-2 py-2 text-sm text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:inline-flex"
+              onClick={(event) => handlePrimaryNavClick(event, PATHS.favourites)}
             >
               Favourites
             </NavLinkItem>

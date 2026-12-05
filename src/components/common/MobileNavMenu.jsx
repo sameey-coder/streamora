@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import { ACCOUNT_LINKS, PRIMARY_LINKS } from '../../routes/navigation.js'
 import { PATHS } from '../../routes/paths.js'
 import { isAdminUser } from '../../utils/roles.js'
@@ -7,6 +8,7 @@ import { cn } from '../../utils/cn.js'
 import NavLinkItem from './NavLinkItem.jsx'
 
 export const MOBILE_MENU_ID = 'mobile-nav-menu'
+const PROTECTED_NAV_PATHS = new Set([PATHS.favourites, PATHS.history])
 
 function LinkGroup({ heading, links, onNavigate }) {
   return (
@@ -21,7 +23,7 @@ function LinkGroup({ heading, links, onNavigate }) {
               to={to}
               end={end}
               className="block w-full rounded-md px-3 py-3 text-base"
-              onClick={onNavigate}
+              onClick={(event) => onNavigate(event, to)}
             >
               {label}
             </NavLinkItem>
@@ -50,10 +52,21 @@ function CloseIcon() {
 
 function MobileNavMenu({ open, onClose, isAuthenticated = false, user, onLogout }) {
   const closeButtonRef = useRef(null)
+  const navigate = useNavigate()
 
   function handleLogout() {
     if (onLogout) onLogout()
     onClose()
+  }
+
+  function handlePrimaryNavigate(event, to) {
+    if (isAuthenticated || !PROTECTED_NAV_PATHS.has(to)) {
+      onClose()
+      return
+    }
+    event.preventDefault()
+    onClose()
+    navigate(PATHS.login, { state: { from: to } })
   }
 
   useEffect(() => {
@@ -108,7 +121,7 @@ function MobileNavMenu({ open, onClose, isAuthenticated = false, user, onLogout 
           <LinkGroup
             heading="Navigation"
             links={PRIMARY_LINKS}
-            onNavigate={onClose}
+            onNavigate={handlePrimaryNavigate}
           />
           <div>
             <p className="px-3 text-xs font-semibold uppercase tracking-wider text-neutral-500">

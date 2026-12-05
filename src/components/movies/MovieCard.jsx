@@ -121,7 +121,7 @@ function MovieCard({
       onFocus={handleEnter}
       onBlur={handleLeave}
     >
-      {overlay ? <div className="min-h-[17rem] w-full rounded-lg sm:min-h-[19rem] lg:min-h-[21rem]" aria-hidden="true" /> : null}
+      {overlay ? <div className="h-56 w-full rounded-lg sm:h-64 lg:h-72" aria-hidden="true" /> : null}
       <div
         className={`${overlay ? 'absolute left-0 top-0 z-20' : 'relative'} ${overlay && !expanded ? 'w-full' : ''} ${overlay && expanded ? wide : ''} h-auto rounded-lg border border-neutral-800 bg-neutral-900 shadow-sm transition-all duration-200 ease-out ${
           active || expanded ? 'z-30 -translate-y-1 scale-[1.06] border-red-500/80 shadow-xl shadow-red-900/40 shadow-black/50' : ''

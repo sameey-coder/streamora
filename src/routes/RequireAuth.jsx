@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuthSession } from '../hooks/useAuthSession.js'
 import { isDeactivatedUser } from '../utils/roles.js'
 import { PATHS } from './paths.js'
@@ -27,7 +27,7 @@ function RequireAuth({ children }) {
     )
   }
 
-  return children
+  return children ?? <Outlet />
 }
 
 export default RequireAuth
