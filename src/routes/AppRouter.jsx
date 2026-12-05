@@ -4,11 +4,11 @@ import AppLayout from '../layouts/AppLayout.jsx'
 import RequireAdmin from './RequireAdmin.jsx'
 import RequireAuth from './RequireAuth.jsx'
 import { PATHS } from './paths.js'
+import Login from '../pages/Login.jsx'
 
 const Home = lazy(() => import('../pages/Home.jsx'))
 const BrowseMovies = lazy(() => import('../pages/BrowseMovies.jsx'))
 const MovieDetails = lazy(() => import('../pages/MovieDetails.jsx'))
-const Login = lazy(() => import('../pages/Login.jsx'))
 const Register = lazy(() => import('../pages/Register.jsx'))
 const Favourites = lazy(() => import('../pages/Favourites.jsx'))
 const WatchHistory = lazy(() => import('../pages/WatchHistory.jsx'))

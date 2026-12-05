@@ -9,11 +9,7 @@ function RequireAuth({ children }) {
   const from = `${location.pathname}${location.search}${location.hash}`
 
   if (loading) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <span className="text-sm text-neutral-500">Loading…</span>
-      </div>
-    )
+    return <div className="min-h-[50vh]" aria-hidden="true" />
   }
 
   if (!isAuthenticated || !user) {
