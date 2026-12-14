@@ -20,6 +20,57 @@ export function tmdbImageUrl(path, size = 'w500') {
   return `${TMDB_IMAGE_BASE_URL}${size}${path}`
 }
 
+const TRAILER_TYPES = new Set(['trailer', 'teaser'])
+
+function trailerScore(video) {
+  const type = String(video?.type ?? '').trim().toLowerCase()
+  let score = 0
+
+  if (type === 'trailer') score += 4
+  else if (type === 'teaser') score += 2
+
+  if (video.official) score += 2
+  if (video.iso_639_1 === 'en') score += 1
+  if (video.published_at) score += 1
+
+  return score
+}
+
+export function selectMovieTrailer(videos) {
+  if (!Array.isArray(videos)) return null
+
+  const candidates = videos.filter((video) => {
+    if (!video || video.site !== 'YouTube' || !video.key) return false
+    return TRAILER_TYPES.has(String(video.type ?? '').trim().toLowerCase())
+  })
+
+  if (candidates.length === 0) return null
+
+  return candidates
+    .slice()
+    .sort((a, b) => trailerScore(b) - trailerScore(a))[0]
+}
+
+export function youtubeEmbedUrl(key, { autoplay = true, muted = false, controls = true, loop = false } = {}) {
+  if (!key) return null
+
+  const params = new URLSearchParams({
+    autoplay: autoplay ? '1' : '0',
+    mute: muted ? '1' : '0',
+    controls: controls ? '1' : '0',
+    rel: '0',
+    modestbranding: '1',
+    playsinline: '1',
+  })
+
+  if (loop) {
+    params.set('loop', '1')
+    params.set('playlist', key)
+  }
+
+  return `https://www.youtube.com/embed/${key}?${params.toString()}`
+}
+
 function createAbortError() {
   return new DOMException('The request was aborted.', 'AbortError')
 }

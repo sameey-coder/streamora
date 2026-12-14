@@ -3,9 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import PageShell from '../components/common/PageShell.jsx'
 import Button from '../components/ui/Button.jsx'
 import { useAuthSession } from '../hooks/useAuthSession.js'
+import { apiUrl } from '../config/api.js'
 import { PATHS } from '../routes/paths.js'
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
 function PaymentCancel() {
   const [searchParams] = useSearchParams()
@@ -16,7 +15,7 @@ function PaymentCancel() {
 
   useEffect(() => {
     if (!tx_ref && !transaction_id) return
-    fetch(`${API_BASE}/api/payments/cancel`, {
+    fetch(apiUrl('/api/payments/cancel'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tx_ref, transaction_id, userId: user?.id ? String(user.id) : undefined, reason: 'user_cancelled' }),

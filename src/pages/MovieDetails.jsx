@@ -2,9 +2,12 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import Container from '../components/common/Container.jsx'
 import TmdbImage from '../components/movies/TmdbImage.jsx'
+import TrailerModal from '../components/movies/TrailerModal.jsx'
 import Button from '../components/ui/Button.jsx'
 import ReviewsSection from '../components/reviews/ReviewsSection.jsx'
 import { useAuthSession } from '../hooks/useAuthSession.js'
+import { useMovieTrailer } from '../hooks/useMovieTrailer.js'
+import { useSubscription } from '../hooks/useSubscription.js'
 import { useTmdbMovies } from '../hooks/useTmdbMovies.js'
 import { useWatchHistory } from '../hooks/useWatchHistory.js'
 import { PATHS } from '../routes/paths.js'
@@ -133,9 +136,13 @@ function MissingMovieState() {
 
 function MovieDetailsView({ movie }) {
   const { isAuthenticated } = useAuthSession()
+  const { selectedPlan, loading: subscriptionLoading } = useSubscription()
+  const { trailer } = useMovieTrailer(movie.id, true)
   const { addToHistory } = useWatchHistory()
   const navigate = useNavigate()
+  const location = useLocation()
   const [isPlaying, setIsPlaying] = useState(false)
+  const [trailerOpen, setTrailerOpen] = useState(false)
   const title = movie.title || movie.original_title || 'Untitled'
   const releaseDate = formatReleaseDate(movie.release_date)
   const runtime = formatRuntime(movie.runtime)
@@ -144,12 +151,26 @@ function MovieDetailsView({ movie }) {
     (genre) => genre?.name,
   )
   const overview = movie.overview?.trim()
+  const returnPath = `${location.pathname}${location.search}`
 
   function handlePlay() {
     if (!isAuthenticated) {
-      navigate(PATHS.login)
+      navigate(PATHS.login, { state: { from: returnPath } })
       return
     }
+
+    if (subscriptionLoading) return
+
+    if (!selectedPlan) {
+      navigate(PATHS.subscription, {
+        state: {
+          from: returnPath,
+          notice: 'An active subscription is required to play movies. Choose a plan to continue.',
+        },
+      })
+      return
+    }
+
     addToHistory(movie)
     setIsPlaying(true)
   }
@@ -233,9 +254,16 @@ function MovieDetailsView({ movie }) {
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button variant="primary" onClick={handlePlay}>
-              {isPlaying ? 'Playing' : 'Play'}
+            <Button variant="primary" onClick={handlePlay} disabled={subscriptionLoading}>
+              {subscriptionLoading ? 'Checking access…' : isPlaying ? 'Access active' : 'Play'}
             </Button>
+
+            {trailer ? (
+              <Button variant="secondary" onClick={() => setTrailerOpen(true)}>
+                Watch trailer
+              </Button>
+            ) : null}
+
             {isPlaying ? (
               <span className="self-center text-xs text-neutral-400">
                 Added to your Watch History.
@@ -245,14 +273,33 @@ function MovieDetailsView({ movie }) {
 
           {isPlaying ? (
             <div className="mt-5 rounded-xl border border-neutral-800 bg-neutral-950/70 px-4 py-4 text-sm text-neutral-300">
-              <p className="font-medium text-white">Now playing: {title}</p>
-              <p className="mt-1 text-xs text-neutral-500">
-                STREAMORA does not include full movie playback in this demo. This action records the movie in your Watch History.
+              <p className="font-medium text-white">Your subscription is active</p>
+              <p className="mt-1 text-xs leading-relaxed text-neutral-500">
+                STREAMORA does not have licensed full-movie playback yet, so full streaming is not
+                available here. {title} has been added to your Watch History
+                {trailer ? ', and you can watch the official trailer instead.' : '.'}
               </p>
+              {trailer ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => setTrailerOpen(true)}
+                >
+                  Watch trailer
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>
       </div>
+
+      <TrailerModal
+        movieId={movie.id}
+        title={title}
+        open={trailerOpen}
+        onClose={() => setTrailerOpen(false)}
+      />
     </article>
   )
 }

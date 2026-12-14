@@ -12,15 +12,33 @@ const ROOT_ENV_PATH = path.resolve(__dirname, '..', '.env');
 dotenv.config({ path: ROOT_ENV_PATH });
 
 const app = express();
-app.use(cors());
 app.use(express.json());
 
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5000;
 const FLW_SECRET_KEY = process.env.FLW_SECRET_KEY;
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').trim().replace(/\/+$/, '');
 const ADMIN_RESET_TOKEN = process.env.ADMIN_RESET_TOKEN;
 const hasFlwSecretKey = Boolean(FLW_SECRET_KEY && FLW_SECRET_KEY.trim());
 const hasAdminResetToken = Boolean(ADMIN_RESET_TOKEN && ADMIN_RESET_TOKEN.trim());
+
+const allowedOrigins = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', ...FRONTEND_URL.split(',').map((value) => value.trim().replace(/\/+$/, '')).filter(Boolean)]);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error('CORS: origin not allowed'));
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'x-streamora-admin-token'],
+}));
+
+app.use((err, req, res, next) => {
+  if (err && typeof err.message === 'string' && err.message.startsWith('CORS:')) {
+    return res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
+  }
+  return next(err);
+});
 
 const PLANS = {
   standard: { id: 'standard', name: 'STANDARD', amount: 4500, price: '₦4,500/month', billing: 'Monthly' },
@@ -236,10 +254,20 @@ app.get('/api/subscriptions/status', (req, res) => {
 });
 
 app.get('/api/admin/subscriptions', (req, res) => {
+  // Portfolio demo safety: this endpoint would otherwise expose user/payment records
+  // without real backend admin authentication. Client-side admin UI is not secure.
+  // Return only aggregate counts for demo dashboard use.
   const store = readStore();
-  const subscriptions = Object.values(store.subscriptionsByUser).map(subscriptionPublicRecord).filter(Boolean).sort((a, b) => String(b.verifiedAt).localeCompare(String(a.verifiedAt)));
-  const payments = store.payments.slice().sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt))).map(paymentPublicRecord);
-  return res.json({ subscriptions, payments });
+  const subscriptions = Object.values(store.subscriptionsByUser).map(subscriptionPublicRecord).filter(Boolean);
+  const payments = store.payments.map(paymentPublicRecord).filter(Boolean);
+  const successfulPayments = payments.filter((p) => p.verified && p.status === 'successful').length;
+  return res.json({
+    subscriptionsCount: subscriptions.length,
+    paymentsCount: payments.length,
+    successfulPaymentsCount: successfulPayments,
+    limited: true,
+    message: 'Detailed payment records are not exposed by this public demo endpoint.',
+  });
 });
 
 app.post('/api/admin/reset-test-data', requireAdminResetAuth, (req, res) => {

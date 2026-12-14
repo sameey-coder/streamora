@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuthSession } from '../hooks/useAuthSession.js'
+import { apiUrl } from '../config/api.js'
 import {
   SubscriptionContext,
   clearStoredSubscription,
@@ -7,8 +8,6 @@ import {
   readStoredSubscription,
   writeStoredSubscription,
 } from './subscriptionContext.js'
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
 export function SubscriptionProvider({ children }) {
   const { user, isAuthenticated } = useAuthSession()
@@ -35,7 +34,7 @@ export function SubscriptionProvider({ children }) {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/api/subscriptions/status?userId=${encodeURIComponent(userId)}`)
+      const res = await fetch(apiUrl(`/api/subscriptions/status?userId=${encodeURIComponent(userId)}`))
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         clearStoredSubscription()

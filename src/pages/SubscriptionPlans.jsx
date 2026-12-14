@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import PageShell from '../components/common/PageShell.jsx'
 import Button from '../components/ui/Button.jsx'
 import { useAuthSession } from '../hooks/useAuthSession.js'
@@ -30,6 +30,12 @@ function SubscriptionPlans() {
   const navigate = useNavigate()
   const location = useLocation()
   const notice = location.state?.notice
+  const returnTo =
+    typeof location.state?.from === 'string' &&
+    location.state.from.startsWith('/') &&
+    !location.state.from.startsWith('//')
+      ? location.state.from
+      : null
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -57,6 +63,15 @@ function SubscriptionPlans() {
         <div className="mb-6 rounded-xl border border-amber-900/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
           {notice}
         </div>
+      ) : null}
+
+      {returnTo ? (
+        <Link
+          to={returnTo}
+          className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-neutral-400 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+        >
+          <span aria-hidden="true">←</span> Back to movie
+        </Link>
       ) : null}
 
       <div className="grid gap-6 md:grid-cols-2 lg:max-w-4xl">

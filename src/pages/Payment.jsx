@@ -3,9 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import PageShell from '../components/common/PageShell.jsx'
 import Button from '../components/ui/Button.jsx'
 import { useAuthSession } from '../hooks/useAuthSession.js'
+import { apiUrl, getApiUnavailableMessage } from '../config/api.js'
 import { PATHS } from '../routes/paths.js'
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
 const PLANS = {
   standard: { id: 'standard', name: 'STANDARD', amount: 4500, price: '₦4,500/month', billing: 'Monthly' },
@@ -34,7 +33,7 @@ function Payment() {
     setError(null)
 
     try {
-      const res = await fetch(`${API_BASE}/api/payments/initiate`, {
+      const res = await fetch(apiUrl('/api/payments/initiate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -59,7 +58,7 @@ function Payment() {
       setError(data.error || 'Payment initiation failed: server did not return a Flutterwave checkout URL.')
     } catch (err) {
       if (err instanceof TypeError) {
-        setError(`Cannot reach the payment server at ${API_BASE}. Make sure the backend is running (npm run dev:server) and try again.`)
+        setError(getApiUnavailableMessage())
       } else {
         setError(err.message || 'Payment initiation failed')
       }

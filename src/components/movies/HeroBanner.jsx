@@ -20,20 +20,20 @@ function HeroBanner({ movie, eyebrow }) {
         path={movie.backdrop_path}
         variant="backdrop"
         alt=""
-        className="absolute inset-0 h-full w-full object-cover opacity-90"
+        className="absolute inset-0 h-full w-full object-cover"
       />
 
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/40 to-neutral-950/0"
+        className="absolute inset-0 bg-gradient-to-t from-neutral-950/95 via-neutral-950/25 to-transparent"
       />
 
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/50 to-neutral-950/5"
+        className="absolute inset-0 bg-gradient-to-r from-neutral-950/70 via-neutral-950/15 to-transparent"
       />
 
-      <div className="relative flex min-h-[24rem] flex-col justify-end p-5 sm:min-h-[30rem] sm:p-8 md:min-h-[34rem] md:p-10 lg:min-h-[42rem] lg:p-14">
+      <div className="relative flex min-h-[24rem] flex-col justify-end p-5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] sm:min-h-[30rem] sm:p-8 md:min-h-[34rem] md:p-10 lg:min-h-[42rem] lg:p-14">
         <p className="text-[10px] font-semibold tracking-widest text-brand-400 uppercase sm:text-xs">
           {label}
         </p>

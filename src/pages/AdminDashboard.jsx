@@ -12,9 +12,8 @@ import { normalizeContent, toFeaturedMovie, PROMO_MAX_LENGTH } from '../context/
 import { readStoredUsers, setStoredUserStatus, ACCOUNT_STATUS } from '../utils/auth.js'
 import { isAdminUser, DEMO_ADMIN_EMAILS, normalizeEmail } from '../utils/roles.js'
 import { PATHS } from '../routes/paths.js'
+import { apiUrl, getApiUnavailableMessage } from '../config/api.js'
 import { cn } from '../utils/cn.js'
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
 function normalizeStatus(value) {
   if (value === ACCOUNT_STATUS.deactivated) return ACCOUNT_STATUS.deactivated
@@ -220,6 +219,7 @@ function AdminDashboard() {
   const [contentError, setContentError] = useState(null)
   const [paymentRecords, setPaymentRecords] = useState([])
   const [activeSubscriptions, setActiveSubscriptions] = useState([])
+  const [paymentSummary, setPaymentSummary] = useState({ subscriptionsCount: 0, paymentsCount: 0, successfulPaymentsCount: 0, limited: false, message: '' })
   const [paymentsLoading, setPaymentsLoading] = useState(false)
   const [paymentsError, setPaymentsError] = useState(null)
   const [resetMessage, setResetMessage] = useState(null)
@@ -256,13 +256,21 @@ function AdminDashboard() {
     setPaymentsLoading(true)
     setPaymentsError(null)
     try {
-      const res = await fetch(`${API_BASE}/api/admin/subscriptions`)
+      const res = await fetch(apiUrl('/api/admin/subscriptions'))
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Failed to load subscription data')
       setPaymentRecords(Array.isArray(data.payments) ? data.payments : [])
       setActiveSubscriptions(Array.isArray(data.subscriptions) ? data.subscriptions : [])
+      setPaymentSummary({
+        subscriptionsCount: Number(data.subscriptionsCount ?? (Array.isArray(data.subscriptions) ? data.subscriptions.length : 0)) || 0,
+        paymentsCount: Number(data.paymentsCount ?? (Array.isArray(data.payments) ? data.payments.length : 0)) || 0,
+        successfulPaymentsCount: Number(data.successfulPaymentsCount ?? 0) || 0,
+        limited: Boolean(data.limited),
+        message: typeof data.message === 'string' ? data.message : '',
+      })
     } catch (err) {
-      setPaymentsError(err instanceof Error ? err.message : 'Failed to load subscription data')
+      const message = err instanceof TypeError ? getApiUnavailableMessage() : err instanceof Error ? err.message : 'Failed to load subscription data'
+      setPaymentsError(message)
       setPaymentRecords([])
       setActiveSubscriptions([])
     } finally {
@@ -286,7 +294,7 @@ function AdminDashboard() {
       return
     }
     try {
-      const res = await fetch(`${API_BASE}/api/admin/reset-test-data`, {
+      const res = await fetch(apiUrl('/api/admin/reset-test-data'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-streamora-admin-token': adminToken.trim() },
         body: JSON.stringify({ confirm: 'RESET_STREAMORA_TEST_DATA' }),
@@ -298,7 +306,7 @@ function AdminDashboard() {
       await refreshPaymentData()
       setResetMessage('Test subscription/payment data reset. You can test from scratch.')
     } catch (err) {
-      setPaymentsError(err instanceof Error ? err.message : 'Reset failed')
+      setPaymentsError(err instanceof TypeError ? getApiUnavailableMessage() : err instanceof Error ? err.message : 'Reset failed')
     }
   }, [refreshPaymentData, refreshSubscription])
 
@@ -390,8 +398,8 @@ function AdminDashboard() {
   }, [refreshUsers])
 
   const movieCount = movies?.length ?? 0
-  const subscriptionCount = activeSubscriptions.length
-  const successfulPayments = paymentRecords.filter((p) => p.verified && p.status === 'successful').length
+  const subscriptionCount = paymentSummary.limited ? paymentSummary.subscriptionsCount : activeSubscriptions.length
+  const successfulPayments = paymentSummary.limited ? paymentSummary.successfulPaymentsCount : paymentRecords.filter((p) => p.verified && p.status === 'successful').length
   const catalogueValue = moviesLoading ? '…' : moviesError ? '—' : movieCount
 
   return (
@@ -472,7 +480,7 @@ function AdminDashboard() {
                 icon="card"
                 label="Successful payments"
                 value={paymentsLoading ? '…' : successfulPayments}
-                hint={paymentRecords.length > 0 ? `${paymentRecords.length} total payment record(s)` : 'No payment records yet'}
+                hint={paymentSummary.paymentsCount > 0 ? `${paymentSummary.paymentsCount} total payment record(s)` : 'No payment records yet'}
               />
               <StatCard
                 icon="heart"
@@ -788,7 +796,7 @@ function AdminDashboard() {
               <div className="space-y-6">
                 <Panel
                   title="Subscriptions"
-                  description="Verified active subscriptions from server payment records."
+                  description={paymentSummary.limited ? 'Aggregate verified subscription counts from the backend demo API.' : 'Verified active subscriptions from server payment records.'}
                 >
                   <div className="flex flex-wrap items-center gap-3 px-5 pt-4">
                     <Button type="button" variant="secondary" size="sm" onClick={refreshPaymentData} disabled={paymentsLoading}>
@@ -810,6 +818,13 @@ function AdminDashboard() {
                   ) : null}
                   {paymentsLoading ? (
                     <div className="px-5 py-10 text-center text-sm text-neutral-400">Loading subscription records...</div>
+                  ) : paymentSummary.limited ? (
+                    <div className="px-5 py-5 text-sm text-neutral-300">
+                      <p>Active verified subscriptions: <span className="font-semibold text-white">{paymentSummary.subscriptionsCount}</span></p>
+                      <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+                        {paymentSummary.message || 'Detailed subscription records are hidden on the public demo backend because there is no real server-side admin authentication.'}
+                      </p>
+                    </div>
                   ) : activeSubscriptions.length === 0 ? (
                     <EmptyState
                       title="No active subscriptions"
@@ -845,10 +860,18 @@ function AdminDashboard() {
 
                 <Panel
                   title="Payments"
-                  description="Payment records from server verification. Cancelled/failed records are kept for history but never activate plans."
+                  description={paymentSummary.limited ? 'Aggregate payment counts from the backend demo API. Detailed records are intentionally not exposed publicly.' : 'Payment records from server verification. Cancelled/failed records are kept for history but never activate plans.'}
                 >
                   {paymentsLoading ? (
                     <div className="px-5 py-10 text-center text-sm text-neutral-400">Loading payment records...</div>
+                  ) : paymentSummary.limited ? (
+                    <div className="px-5 py-5 text-sm text-neutral-300">
+                      <p>Total payment records: <span className="font-semibold text-white">{paymentSummary.paymentsCount}</span></p>
+                      <p className="mt-1">Successful verified payments: <span className="font-semibold text-white">{paymentSummary.successfulPaymentsCount}</span></p>
+                      <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+                        Detailed payment history is disabled on the public demo backend to avoid exposing sensitive user/payment data without real admin authentication.
+                      </p>
+                    </div>
                   ) : paymentRecords.length === 0 ? (
                     <EmptyState
                       title="No payment records"

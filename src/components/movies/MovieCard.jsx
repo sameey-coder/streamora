@@ -1,10 +1,21 @@
 import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useMediaQuery } from '../../hooks/useMediaQuery.js'
+import { useMovieTrailer } from '../../hooks/useMovieTrailer.js'
 import { moviePath } from '../../routes/paths.js'
+import { youtubeEmbedUrl } from '../../services/tmdb.js'
 import Button from '../ui/Button.jsx'
 import FavouriteButton from './FavouriteButton.jsx'
 import TmdbImage from './TmdbImage.jsx'
+import TrailerModal from './TrailerModal.jsx'
+
+function PlayIcon({ className = 'size-3.5' }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="currentColor">
+      <path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z" />
+    </svg>
+  )
+}
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
 const HOVER_DELAY = 250
@@ -25,6 +36,11 @@ function MovieCard({
   const managed = typeof onEnter === 'function' && typeof onLeave === 'function'
   const expanded = managed ? expandedProp : localExpanded
   const active = managed ? activeProp : localActive
+  const [trailerOpen, setTrailerOpen] = useState(false)
+  const previewEnabled = isDesktop && Boolean(expanded)
+  const { trailer } = useMovieTrailer(movie.id, previewEnabled || trailerOpen)
+  const showPreview = previewEnabled && Boolean(trailer) && !trailerOpen
+  const hasMobileTrailer = movie.video !== false
   const title = movie.title || movie.original_title
   const releaseDate = movie.release_date || null
   const hasRating = movie.vote_count > 0 && movie.vote_average > 0
@@ -103,7 +119,26 @@ function MovieCard({
             </div>
           ) : null}
         </Link>
+
+        {hasMobileTrailer ? (
+          <button
+            type="button"
+            onClick={() => setTrailerOpen(true)}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-neutral-700 px-2 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-neutral-500 hover:bg-neutral-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+          >
+            <PlayIcon />
+            Trailer
+          </button>
+        ) : null}
+
         <FavouriteButton movie={movie} className="absolute top-2 right-2 z-10 shadow-sm" />
+
+        <TrailerModal
+          movieId={movie.id}
+          title={title}
+          open={trailerOpen}
+          onClose={() => setTrailerOpen(false)}
+        />
       </li>
     )
   }
@@ -149,6 +184,24 @@ function MovieCard({
               expanded ? 'opacity-100 w-[200px] sm:w-[220px] lg:w-[240px]' : 'opacity-0 w-0'
             }`}
           >
+            {showPreview ? (
+              <div className="mb-2 overflow-hidden rounded-md border border-neutral-800 bg-black">
+                <iframe
+                  src={youtubeEmbedUrl(trailer.key, {
+                    autoplay: true,
+                    muted: true,
+                    controls: false,
+                    loop: true,
+                  })}
+                  title={`${title} trailer preview`}
+                  className="pointer-events-none aspect-video w-full"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                />
+              </div>
+            ) : null}
+
             <div className="flex flex-col gap-1.5">
               <Link to={moviePath(movie.id)} state={{ from: location.pathname }} className="text-sm font-semibold text-white hover:text-brand-400 line-clamp-1">
                 {title}
@@ -158,7 +211,7 @@ function MovieCard({
                 {year ? <span>{year}</span> : null}
                 {hasRating ? <span className="font-medium text-brand-400">⭐ {movie.vote_average.toFixed(1)}</span> : null}
               </div>
-              {genres && genres.length > 0 ? (
+              {!showPreview && genres && genres.length > 0 ? (
                 <div className="flex flex-wrap gap-1">
                   {genres.map((gid) => (
                     <span key={gid} className="rounded-full border border-neutral-700 px-1.5 py-0 text-[9px] text-neutral-300">
@@ -167,13 +220,25 @@ function MovieCard({
                   ))}
                 </div>
               ) : null}
-              {overview ? <p className="line-clamp-2 text-[11px] leading-relaxed text-neutral-300">{overview}</p> : null}
+              {!showPreview && overview ? <p className="line-clamp-2 text-[11px] leading-relaxed text-neutral-300">{overview}</p> : null}
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               <Button as={Link} to={moviePath(movie.id)} variant="primary" size="sm" className="h-8 px-2 text-xs">
                 Watch Now
               </Button>
               <FavouriteButton movie={movie} size="sm" className="relative" />
+              {trailer ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="h-8 px-2 text-xs"
+                  onClick={() => setTrailerOpen(true)}
+                >
+                  <PlayIcon />
+                  Trailer
+                </Button>
+              ) : null}
               <Button as={Link} to={moviePath(movie.id)} variant="secondary" size="sm" className="h-8 px-2 text-xs">
                 More Info
               </Button>
@@ -183,6 +248,13 @@ function MovieCard({
         <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-red-500/40 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-within:opacity-100" />
         <FavouriteButton movie={movie} className={`absolute top-2 right-2 z-10 shadow-sm transition-opacity duration-200 ${expanded ? 'opacity-0' : 'opacity-100'}`} />
       </div>
+
+      <TrailerModal
+        movieId={movie.id}
+        title={title}
+        open={trailerOpen}
+        onClose={() => setTrailerOpen(false)}
+      />
     </li>
   )
 }
