@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
+import { useExclusiveTrailer } from '../../hooks/useExclusiveTrailer.js'
 import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { useMovieTrailer } from '../../hooks/useMovieTrailer.js'
 import { moviePath } from '../../routes/paths.js'
@@ -7,37 +9,234 @@ import { isYouTubePlayerReady, sendYouTubeCommand, youtubeEmbedUrl } from '../..
 import Button from '../ui/Button.jsx'
 import FavouriteButton from './FavouriteButton.jsx'
 import TmdbImage from './TmdbImage.jsx'
-import TrailerModal from './TrailerModal.jsx'
+import VolumeButton from './VolumeButton.jsx'
 
-function PlayIcon({ className = 'size-3.5' }) {
+function CloseIcon() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="currentColor">
-      <path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z" />
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 6l12 12M18 6L6 18" />
     </svg>
   )
 }
 
-function VolumeIcon({ muted }) {
-  if (muted) {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-        <path d="m15 9 5 5M20 9l-5 5" />
-      </svg>
-    )
-  }
+function CinematicPreview({
+  movie,
+  trailer,
+  muted,
+  onMuteToggle,
+  playerRef,
+  fromPath,
+  className = '',
+}) {
+  const title = movie.title || movie.original_title
+  const detailsPath = moviePath(movie.id)
+  const year = movie.release_date ? movie.release_date.slice(0, 4) : null
+  const hasRating = movie.vote_count > 0 && movie.vote_average > 0
+  const overview = movie.overview || 'No overview available for this movie yet.'
+  const imagePath = movie.backdrop_path || movie.poster_path
 
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-      <path d="M15 9a4 4 0 0 1 0 6" />
-      <path d="M18.5 5.5a8 8 0 0 1 0 13" />
-    </svg>
+    <div className={`relative isolate overflow-hidden bg-neutral-950 ${className}`}>
+      {trailer ? (
+        <iframe
+          key={trailer.key}
+          ref={playerRef}
+          src={youtubeEmbedUrl(trailer.key, {
+            autoplay: true,
+            muted: true,
+            controls: false,
+            loop: true,
+          })}
+          title={`${title} trailer preview`}
+          className="pointer-events-none absolute top-1/2 left-1/2 h-[56.25vw] min-h-full w-[177.78vh] min-w-full -translate-x-1/2 -translate-y-1/2"
+          tabIndex={-1}
+          aria-hidden="true"
+          allow="autoplay; encrypted-media; picture-in-picture"
+        />
+      ) : (
+        <TmdbImage
+          path={imagePath}
+          variant={movie.backdrop_path ? 'backdrop' : 'poster'}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/55 to-transparent" />
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-neutral-950/70 via-neutral-950/10 to-transparent" />
+
+      <div className="absolute top-3 right-3 z-20">
+        <VolumeButton
+          muted={muted}
+          onToggle={onMuteToggle}
+          className="size-8 shadow-md sm:size-9"
+          iconClassName="size-3.5 sm:size-4"
+          title={`${title} trailer`}
+        />
+      </div>
+
+      <div className="absolute inset-x-0 bottom-0 z-10 p-3 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] sm:p-5">
+        <h3 className="line-clamp-2 text-base font-bold tracking-tight text-white sm:text-xl lg:text-2xl">
+          <Link
+            to={detailsPath}
+            state={{ from: fromPath }}
+            className="hover:underline decoration-white/40 underline-offset-4"
+          >
+            {title}
+          </Link>
+        </h3>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-neutral-200 sm:text-xs">
+          {hasRating ? (
+            <>
+              <span className="font-medium text-brand-400">⭐ {movie.vote_average.toFixed(1)}</span>
+              <span className="text-green-400">{Math.round(movie.vote_average * 10)}% Match</span>
+            </>
+          ) : (
+            <span className="text-neutral-400">No rating yet</span>
+          )}
+          {year ? <span>{year}</span> : null}
+        </div>
+
+        <p className="mt-2 line-clamp-2 max-w-2xl text-[11px] leading-relaxed text-neutral-200 sm:text-sm">
+          {overview}
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            as={Link}
+            to={detailsPath}
+            state={{ from: fromPath }}
+            variant="primary"
+            size="sm"
+            className="h-8 px-3 text-xs sm:h-9 sm:px-4"
+          >
+            Watch Now
+          </Button>
+          <Button
+            as={Link}
+            to={detailsPath}
+            state={{ from: fromPath }}
+            variant="secondary"
+            size="sm"
+            className="h-8 px-3 text-xs sm:h-9 sm:px-4"
+          >
+            More Info
+          </Button>
+          <FavouriteButton movie={movie} size="sm" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function CollapsedPoster({ movie, onOpen, fromPath, interactive }) {
+  const title = movie.title || movie.original_title
+  const detailsPath = moviePath(movie.id)
+  const year = movie.release_date ? movie.release_date.slice(0, 4) : null
+  const hasRating = movie.vote_count > 0 && movie.vote_average > 0
+
+  return (
+    <div className="relative isolate h-full w-full overflow-hidden rounded-xl border border-neutral-800 bg-neutral-900">
+      {interactive ? (
+        <Link
+          to={detailsPath}
+          state={{ from: fromPath }}
+          aria-label={`Open ${title} details`}
+          className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-brand-500"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open ${title} preview`}
+          className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-brand-500"
+        />
+      )}
+
+      <TmdbImage
+        path={movie.poster_path}
+        variant="poster"
+        alt={`${title} poster`}
+        className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+      />
+
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-neutral-950/95 via-neutral-950/20 to-transparent" />
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3">
+        <h3 className="line-clamp-2 text-sm font-semibold text-white">{title}</h3>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-neutral-300">
+          {hasRating ? <span className="font-medium text-brand-400">⭐ {movie.vote_average.toFixed(1)}</span> : null}
+          {year ? <span>{year}</span> : null}
+        </div>
+      </div>
+
+      <FavouriteButton movie={movie} size="sm" className="absolute top-2 right-2 z-20 shadow-md" />
+    </div>
+  )
+}
+
+function MobilePreview({ movie, children, onClose }) {
+  const closeButtonRef = useRef(null)
+  const title = movie.title || movie.original_title
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    const focusTimer = window.setTimeout(() => closeButtonRef.current?.focus(), 0)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', handleKeyDown)
+      window.clearTimeout(focusTimer)
+    }
+  }, [onClose])
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${title} preview`}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="w-full max-w-4xl overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950 shadow-2xl shadow-black/80">
+        <div className="relative h-[min(78vh,34rem)] min-h-[24rem] w-full">
+          {children}
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close preview"
+            className="absolute top-3 left-3 z-30 inline-flex size-9 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white shadow-lg backdrop-blur-sm transition hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
-const HOVER_DELAY = 250
+const HOVER_DELAY = 500
+const base = 'w-36 sm:w-40 lg:w-44'
+const wide = 'w-[320px] sm:w-[400px] lg:w-[460px]'
+const panelHeight = 'h-56 sm:h-64 lg:h-72'
+
+function expandedWidth() {
+  if (window.innerWidth < 640) return 320
+  if (window.innerWidth < 1024) return 400
+  return 460
+}
 
 function MovieCard({
   movie,
@@ -51,25 +250,20 @@ function MovieCard({
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
   const [localExpanded, setLocalExpanded] = useState(false)
   const [localActive, setLocalActive] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [previewMuted, setPreviewMuted] = useState(true)
+  const [alignRight, setAlignRight] = useState(false)
   const timerRef = useRef(null)
   const playerRef = useRef(null)
   const playerReadyRef = useRef(false)
+  const cardRef = useRef(null)
   const managed = typeof onEnter === 'function' && typeof onLeave === 'function'
   const expanded = managed ? expandedProp : localExpanded
   const active = managed ? activeProp : localActive
-  const [trailerOpen, setTrailerOpen] = useState(false)
-  const previewEnabled = isDesktop && Boolean(expanded)
-  const { trailer } = useMovieTrailer(movie.id, previewEnabled || trailerOpen)
-  const showPreview = previewEnabled && Boolean(trailer) && !trailerOpen
-  const hasMobileTrailer = movie.video !== false
-  const title = movie.title || movie.original_title
-  const releaseDate = movie.release_date || null
-  const hasRating = movie.vote_count > 0 && movie.vote_average > 0
-  const overview = movie.overview ? movie.overview.slice(0, 70) + (movie.overview.length > 70 ? '...' : '') : null
-  const year = releaseDate ? releaseDate.slice(0, 4) : null
-  const match = hasRating ? Math.min(95, Math.max(70, Math.round(movie.vote_average * 10))) : null
-  const genres = Array.isArray(movie.genre_ids) && movie.genre_ids.length > 0 ? movie.genre_ids.slice(0, 3) : null
+  const previewRequested = isDesktop && expanded && !mobileOpen
+  const { trailer } = useMovieTrailer(movie.id, previewRequested || mobileOpen)
+  const canPlayTrailer = useExclusiveTrailer(`card:${movie.id}`, previewRequested || mobileOpen)
+  const showTrailer = (previewRequested || mobileOpen) && canPlayTrailer && Boolean(trailer)
 
   useEffect(() => {
     const handleMessage = (event) => {
@@ -83,14 +277,23 @@ function MovieCard({
   }, [previewMuted])
 
   useEffect(() => {
-    if (!showPreview) {
+    if (!showTrailer) {
       playerReadyRef.current = false
       return
     }
     if (playerReadyRef.current) {
       sendYouTubeCommand(playerRef.current, previewMuted ? 'mute' : 'unMute')
     }
-  }, [previewMuted, showPreview])
+  }, [previewMuted, showTrailer])
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current)
+  }, [])
+
+  const closeMobilePreview = useCallback(() => {
+    setPreviewMuted(true)
+    setMobileOpen(false)
+  }, [])
 
   function clearTimer() {
     if (timerRef.current) {
@@ -99,7 +302,14 @@ function MovieCard({
     }
   }
 
+  function updateAlignment() {
+    if (!overlay || !cardRef.current) return
+    const rect = cardRef.current.getBoundingClientRect()
+    setAlignRight(rect.right + expandedWidth() > window.innerWidth - 24)
+  }
+
   function handleEnter() {
+    updateAlignment()
     if (!expanded && !active) setPreviewMuted(true)
     if (managed) {
       onEnter()
@@ -114,6 +324,7 @@ function MovieCard({
   }
 
   function handleLeave() {
+    setPreviewMuted(true)
     if (managed) {
       onLeave()
       return
@@ -121,7 +332,6 @@ function MovieCard({
     clearTimer()
     setLocalActive(false)
     setLocalExpanded(false)
-    setPreviewMuted(true)
   }
 
   function handleMuteToggle(event) {
@@ -129,201 +339,82 @@ function MovieCard({
     event.stopPropagation()
     const nextMuted = !previewMuted
     setPreviewMuted(nextMuted)
-    if (showPreview) sendYouTubeCommand(playerRef.current, nextMuted ? 'mute' : 'unMute')
+    if (showTrailer) sendYouTubeCommand(playerRef.current, nextMuted ? 'mute' : 'unMute')
   }
+
+  function openMobilePreview() {
+    setPreviewMuted(true)
+    playerReadyRef.current = false
+    setMobileOpen(true)
+  }
+
+  const preview = (
+    <CinematicPreview
+      movie={movie}
+      trailer={showTrailer ? trailer : null}
+      muted={previewMuted}
+      onMuteToggle={handleMuteToggle}
+      playerRef={playerRef}
+      fromPath={location.pathname}
+      className={mobileOpen ? 'h-full w-full' : 'h-full w-full rounded-xl'}
+    />
+  )
 
   if (!isDesktop) {
     return (
-      <li className="relative shrink-0 w-36 sm:w-40 lg:w-44">
-        <Link
-          to={moviePath(movie.id)}
-          state={{ from: location.pathname }}
-          className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-        >
-          <div className="overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900 shadow-sm">
-            <TmdbImage
-              path={movie.poster_path}
-              variant="poster"
-              alt={`${title} poster`}
-              className="aspect-2/3 w-full object-cover"
-            />
-          </div>
-          <h3 className="mt-2 line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-neutral-100">
-            {title}
-          </h3>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400">
-            {year ? <span>{year}</span> : <span>{releaseDate ?? '—'}</span>}
-            {hasRating ? (
-              <>
-                <span className="font-medium text-brand-400">⭐ {movie.vote_average.toFixed(1)}</span>
-                {match ? <span className="text-green-400">{match}% Match</span> : null}
-              </>
-            ) : (
-              <span>No rating yet</span>
-            )}
-          </div>
-          {genres && genres.length > 0 ? (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {genres.map((gid) => (
-                <span key={gid} className="rounded-full bg-neutral-800/70 px-2 py-0.5 text-[10px] text-neutral-300">
-                  Genre
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </Link>
-
-        {hasMobileTrailer ? (
-          <button
-            type="button"
-            onClick={() => setTrailerOpen(true)}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-neutral-700 px-2 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-neutral-500 hover:bg-neutral-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-          >
-            <PlayIcon />
-            Trailer
-          </button>
-        ) : null}
-
-        <FavouriteButton movie={movie} className="absolute top-2 right-2 z-10 shadow-sm" />
-
-        <TrailerModal
-          movieId={movie.id}
-          title={title}
-          open={trailerOpen}
-          onClose={() => setTrailerOpen(false)}
+      <li className={`relative shrink-0 ${base}`}>
+        <CollapsedPoster
+          movie={movie}
+          onOpen={openMobilePreview}
+          fromPath={location.pathname}
+          interactive={false}
         />
+
+        {mobileOpen ? (
+          <MobilePreview movie={movie} onClose={closeMobilePreview}>
+            {preview}
+          </MobilePreview>
+        ) : null}
       </li>
     )
   }
 
-  const base = 'w-36 sm:w-40 lg:w-44'
-  const wide = 'w-[360px] sm:w-[380px] lg:w-[400px]'
-  const liWidth = expanded ? wide : base
-  const anchorWidth = overlay ? base : liWidth
+  const panelPosition = overlay
+    ? `absolute top-0 z-40 ${alignRight ? 'right-0' : 'left-0'}`
+    : 'relative z-30'
+  const panelWidth = expanded ? wide : base
 
   return (
     <li
-      className={`${anchorWidth} group relative shrink-0 ${overlay ? 'overflow-visible' : ''}`}
+      ref={cardRef}
+      className={`group relative shrink-0 self-stretch ${overlay ? base : panelWidth} transition-[width] duration-300 ease-out`}
       onMouseEnter={handleEnter}
-      onMouseLeave={() => {
-        setPreviewMuted(true)
-        handleLeave()
-      }}
+      onMouseLeave={handleLeave}
       onFocus={handleEnter}
-      onBlur={() => {
-        setPreviewMuted(true)
-        handleLeave()
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) handleLeave()
       }}
     >
-      {overlay ? <div className="h-56 w-full rounded-lg sm:h-64 lg:h-72" aria-hidden="true" /> : null}
+      {overlay ? <div className={`${panelHeight} w-full`} aria-hidden="true" /> : null}
+
       <div
-        className={`${overlay ? 'absolute left-0 top-0 z-20' : 'relative'} ${overlay && !expanded ? 'w-full' : ''} ${overlay && expanded ? wide : ''} h-auto rounded-lg border border-neutral-800 bg-neutral-900 shadow-sm transition-all duration-200 ease-out ${
-          active || expanded ? 'z-30 -translate-y-1 scale-[1.06] border-red-500/80 shadow-xl shadow-red-900/40 shadow-black/50' : ''
+        className={`${panelPosition} ${panelWidth} ${panelHeight} overflow-hidden rounded-xl border bg-neutral-900 shadow-sm transition-all duration-300 ease-out ${
+          expanded
+            ? '-translate-y-1 scale-[1.02] border-brand-500/70 shadow-2xl shadow-black/70'
+            : active
+              ? 'border-neutral-700 shadow-lg shadow-black/40'
+              : 'border-neutral-800'
         }`}
       >
-        <div className="flex h-56 sm:h-64 lg:h-72">
-          <Link
-            to={moviePath(movie.id)}
-            state={{ from: location.pathname }}
-            className="block shrink-0 rounded-l-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-          >
-            <div className="relative overflow-hidden rounded-l-lg">
-              <TmdbImage
-                path={movie.poster_path}
-                variant="poster"
-                alt={`${title} poster`}
-                className="aspect-2/3 h-56 w-36 object-cover sm:h-64 sm:w-40 lg:h-72 lg:w-44 transition-transform duration-200 ease-out group-hover:scale-[1.02] group-hover:brightness-110"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100" />
-            </div>
-          </Link>
-
-          <div
-            className={`flex flex-1 flex-col justify-between overflow-hidden rounded-r-lg bg-neutral-900 p-3 transition-opacity duration-200 ease-out ${
-              expanded ? 'opacity-100 w-[200px] sm:w-[220px] lg:w-[240px]' : 'opacity-0 w-0'
-            }`}
-          >
-            {showPreview ? (
-              <div className="relative mb-2 overflow-hidden rounded-md border border-neutral-800 bg-black">
-                <iframe
-                  ref={playerRef}
-                  src={youtubeEmbedUrl(trailer.key, {
-                    autoplay: true,
-                    muted: true,
-                    controls: false,
-                    loop: true,
-                  })}
-                  title={`${title} trailer preview`}
-                  className="pointer-events-none aspect-video w-full"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                />
-                <button
-                  type="button"
-                  onClick={handleMuteToggle}
-                  aria-label={previewMuted ? 'Unmute trailer' : 'Mute trailer'}
-                  aria-pressed={!previewMuted}
-                  className="absolute right-2 bottom-2 inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white shadow-md backdrop-blur-sm transition hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-                >
-                  <VolumeIcon muted={previewMuted} />
-                </button>
-              </div>
-            ) : null}
-
-            <div className="flex flex-col gap-1.5">
-              <Link to={moviePath(movie.id)} state={{ from: location.pathname }} className="text-sm font-semibold text-white hover:text-brand-400 line-clamp-1">
-                {title}
-              </Link>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-neutral-300">
-                {match ? <span className="text-green-400">{match}% Match</span> : null}
-                {year ? <span>{year}</span> : null}
-                {hasRating ? <span className="font-medium text-brand-400">⭐ {movie.vote_average.toFixed(1)}</span> : null}
-              </div>
-              {!showPreview && genres && genres.length > 0 ? (
-                <div className="flex flex-wrap gap-1">
-                  {genres.map((gid) => (
-                    <span key={gid} className="rounded-full border border-neutral-700 px-1.5 py-0 text-[9px] text-neutral-300">
-                      Genre
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              {!showPreview && overview ? <p className="line-clamp-2 text-[11px] leading-relaxed text-neutral-300">{overview}</p> : null}
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <Button as={Link} to={moviePath(movie.id)} variant="primary" size="sm" className="h-8 px-2 text-xs">
-                Watch Now
-              </Button>
-              <FavouriteButton movie={movie} size="sm" className="relative" />
-              {trailer ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-8 px-2 text-xs"
-                  onClick={() => setTrailerOpen(true)}
-                >
-                  <PlayIcon />
-                  Trailer
-                </Button>
-              ) : null}
-              <Button as={Link} to={moviePath(movie.id)} variant="secondary" size="sm" className="h-8 px-2 text-xs">
-                More Info
-              </Button>
-            </div>
-          </div>
-        </div>
-        <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-red-500/40 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-within:opacity-100" />
-        <FavouriteButton movie={movie} className={`absolute top-2 right-2 z-10 shadow-sm transition-opacity duration-200 ${expanded ? 'opacity-0' : 'opacity-100'}`} />
+        {expanded ? preview : (
+          <CollapsedPoster
+            movie={movie}
+            onOpen={openMobilePreview}
+            fromPath={location.pathname}
+            interactive
+          />
+        )}
       </div>
-
-      <TrailerModal
-        movieId={movie.id}
-        title={title}
-        open={trailerOpen}
-        onClose={() => setTrailerOpen(false)}
-      />
     </li>
   )
 }

@@ -6,7 +6,7 @@ import { PATHS } from '../../routes/paths.js'
 const ROW_CLASSES =
   'flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-2 pb-4 sm:gap-4 sm:px-4 lg:px-6 items-stretch [&>li]:shrink-0 [&>li]:self-stretch [&>li]:transition-[width] [&>li]:duration-300 [&>li]:ease-out'
 
-const DELAY = 250
+const DELAY = 500
 
 function RowSkeleton() {
   return (

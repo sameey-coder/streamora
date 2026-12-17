@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useExclusiveTrailer } from '../../hooks/useExclusiveTrailer.js'
 import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { useMovieTrailer } from '../../hooks/useMovieTrailer.js'
 import { moviePath, PATHS } from '../../routes/paths.js'
@@ -7,27 +8,9 @@ import { isYouTubePlayerReady, sendYouTubeCommand, youtubeEmbedUrl } from '../..
 import Button from '../ui/Button.jsx'
 import TmdbImage from './TmdbImage.jsx'
 import TrailerModal from './TrailerModal.jsx'
+import VolumeButton from './VolumeButton.jsx'
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
-
-function VolumeIcon({ muted }) {
-  if (muted) {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-        <path d="m15 9 5 5M20 9l-5 5" />
-      </svg>
-    )
-  }
-
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-      <path d="M15 9a4 4 0 0 1 0 6" />
-      <path d="M18.5 5.5a8 8 0 0 1 0 13" />
-    </svg>
-  )
-}
 
 function HeroBanner({ movie, eyebrow }) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
@@ -39,7 +22,9 @@ function HeroBanner({ movie, eyebrow }) {
   const previewActive = isDesktop && hovered
   const playerReadyRef = useRef(false)
   const { trailer } = useMovieTrailer(movie?.id, previewActive || trailerOpen)
-  const showTrailer = previewActive && Boolean(trailer) && !trailerOpen
+  const previewRequested = previewActive && Boolean(trailer) && !trailerOpen
+  const canPlayTrailer = useExclusiveTrailer(`hero:${movie?.id}`, previewRequested)
+  const showTrailer = previewRequested && canPlayTrailer
 
   useEffect(() => {
     const handleMessage = (event) => {
@@ -188,15 +173,11 @@ function HeroBanner({ movie, eyebrow }) {
       </div>
 
       {showTrailer ? (
-        <button
-          type="button"
-          onClick={handleMuteToggle}
-          aria-label={muted ? 'Unmute trailer' : 'Mute trailer'}
-          aria-pressed={!muted}
-          className="pointer-events-auto absolute right-4 bottom-4 z-20 inline-flex size-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white shadow-lg backdrop-blur-sm transition hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:right-6 sm:bottom-6"
-        >
-          <VolumeIcon muted={muted} />
-        </button>
+        <VolumeButton
+          muted={muted}
+          onToggle={handleMuteToggle}
+          className="pointer-events-auto absolute right-4 bottom-4 z-20 size-10 sm:right-6 sm:bottom-6"
+        />
       ) : null}
 
       <TrailerModal
