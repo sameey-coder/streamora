@@ -61,7 +61,11 @@ export function youtubeEmbedUrl(key, { autoplay = true, muted = false, controls 
     rel: '0',
     modestbranding: '1',
     playsinline: '1',
+    enablejsapi: '1',
   })
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : null
+  if (origin) params.set('origin', origin)
 
   if (loop) {
     params.set('loop', '1')
@@ -69,6 +73,24 @@ export function youtubeEmbedUrl(key, { autoplay = true, muted = false, controls 
   }
 
   return `https://www.youtube.com/embed/${key}?${params.toString()}`
+}
+
+export function sendYouTubeCommand(iframe, func) {
+  if (!iframe?.contentWindow) return
+  iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*')
+}
+
+export function isYouTubePlayerReady(event, iframe) {
+  if (event.source !== iframe?.contentWindow) return false
+  let data = event.data
+  if (typeof data === 'string') {
+    try {
+      data = JSON.parse(data)
+    } catch {
+      return false
+    }
+  }
+  return data?.event === 'onReady' || (data?.event === 'infoDelivery' && data?.info?.playerState === 5)
 }
 
 function createAbortError() {

@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { useMovieTrailer } from '../../hooks/useMovieTrailer.js'
 import { moviePath } from '../../routes/paths.js'
-import { youtubeEmbedUrl } from '../../services/tmdb.js'
+import { isYouTubePlayerReady, sendYouTubeCommand, youtubeEmbedUrl } from '../../services/tmdb.js'
 import Button from '../ui/Button.jsx'
 import FavouriteButton from './FavouriteButton.jsx'
 import TmdbImage from './TmdbImage.jsx'
@@ -13,6 +13,25 @@ function PlayIcon({ className = 'size-3.5' }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="currentColor">
       <path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z" />
+    </svg>
+  )
+}
+
+function VolumeIcon({ muted }) {
+  if (muted) {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+        <path d="m15 9 5 5M20 9l-5 5" />
+      </svg>
+    )
+  }
+
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+      <path d="M15 9a4 4 0 0 1 0 6" />
+      <path d="M18.5 5.5a8 8 0 0 1 0 13" />
     </svg>
   )
 }
@@ -32,7 +51,10 @@ function MovieCard({
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
   const [localExpanded, setLocalExpanded] = useState(false)
   const [localActive, setLocalActive] = useState(false)
+  const [previewMuted, setPreviewMuted] = useState(true)
   const timerRef = useRef(null)
+  const playerRef = useRef(null)
+  const playerReadyRef = useRef(false)
   const managed = typeof onEnter === 'function' && typeof onLeave === 'function'
   const expanded = managed ? expandedProp : localExpanded
   const active = managed ? activeProp : localActive
@@ -49,6 +71,27 @@ function MovieCard({
   const match = hasRating ? Math.min(95, Math.max(70, Math.round(movie.vote_average * 10))) : null
   const genres = Array.isArray(movie.genre_ids) && movie.genre_ids.length > 0 ? movie.genre_ids.slice(0, 3) : null
 
+  useEffect(() => {
+    const handleMessage = (event) => {
+      if (!isYouTubePlayerReady(event, playerRef.current)) return
+      playerReadyRef.current = true
+      sendYouTubeCommand(playerRef.current, previewMuted ? 'mute' : 'unMute')
+    }
+
+    window.addEventListener('message', handleMessage)
+    return () => window.removeEventListener('message', handleMessage)
+  }, [previewMuted])
+
+  useEffect(() => {
+    if (!showPreview) {
+      playerReadyRef.current = false
+      return
+    }
+    if (playerReadyRef.current) {
+      sendYouTubeCommand(playerRef.current, previewMuted ? 'mute' : 'unMute')
+    }
+  }, [previewMuted, showPreview])
+
   function clearTimer() {
     if (timerRef.current) {
       clearTimeout(timerRef.current)
@@ -57,6 +100,7 @@ function MovieCard({
   }
 
   function handleEnter() {
+    if (!expanded && !active) setPreviewMuted(true)
     if (managed) {
       onEnter()
       return
@@ -77,6 +121,15 @@ function MovieCard({
     clearTimer()
     setLocalActive(false)
     setLocalExpanded(false)
+    setPreviewMuted(true)
+  }
+
+  function handleMuteToggle(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    const nextMuted = !previewMuted
+    setPreviewMuted(nextMuted)
+    if (showPreview) sendYouTubeCommand(playerRef.current, nextMuted ? 'mute' : 'unMute')
   }
 
   if (!isDesktop) {
@@ -152,9 +205,15 @@ function MovieCard({
     <li
       className={`${anchorWidth} group relative shrink-0 ${overlay ? 'overflow-visible' : ''}`}
       onMouseEnter={handleEnter}
-      onMouseLeave={handleLeave}
+      onMouseLeave={() => {
+        setPreviewMuted(true)
+        handleLeave()
+      }}
       onFocus={handleEnter}
-      onBlur={handleLeave}
+      onBlur={() => {
+        setPreviewMuted(true)
+        handleLeave()
+      }}
     >
       {overlay ? <div className="h-56 w-full rounded-lg sm:h-64 lg:h-72" aria-hidden="true" /> : null}
       <div
@@ -185,8 +244,9 @@ function MovieCard({
             }`}
           >
             {showPreview ? (
-              <div className="mb-2 overflow-hidden rounded-md border border-neutral-800 bg-black">
+              <div className="relative mb-2 overflow-hidden rounded-md border border-neutral-800 bg-black">
                 <iframe
+                  ref={playerRef}
                   src={youtubeEmbedUrl(trailer.key, {
                     autoplay: true,
                     muted: true,
@@ -199,6 +259,15 @@ function MovieCard({
                   aria-hidden="true"
                   allow="autoplay; encrypted-media; picture-in-picture"
                 />
+                <button
+                  type="button"
+                  onClick={handleMuteToggle}
+                  aria-label={previewMuted ? 'Unmute trailer' : 'Mute trailer'}
+                  aria-pressed={!previewMuted}
+                  className="absolute right-2 bottom-2 inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white shadow-md backdrop-blur-sm transition hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                >
+                  <VolumeIcon muted={previewMuted} />
+                </button>
               </div>
             ) : null}
 

@@ -100,7 +100,7 @@ function Home() {
   return (
     <Container size="wide" className="py-6 sm:py-8">
       {featuredMovie ? (
-        <HeroBanner movie={featuredMovie} eyebrow={eyebrow} />
+        <HeroBanner key={featuredMovie.id} movie={featuredMovie} eyebrow={eyebrow} />
       ) : popular.error ? (
         <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-3 text-sm text-red-300">
           Could not reach TMDB: {popular.error.message}
