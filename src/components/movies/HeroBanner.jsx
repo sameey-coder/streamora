@@ -11,31 +11,78 @@ import TrailerModal from './TrailerModal.jsx'
 import VolumeButton from './VolumeButton.jsx'
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
+const TOUCH_QUERY = '(pointer: coarse)'
 
 function HeroBanner({ movie, eyebrow }) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
+  const isTouchDevice = useMediaQuery(TOUCH_QUERY)
   const [hovered, setHovered] = useState(false)
+  const [isVisible, setIsVisible] = useState(true)
   const [muted, setMuted] = useState(true)
   const [trailerOpen, setTrailerOpen] = useState(false)
+  const [failedTrailerKey, setFailedTrailerKey] = useState(null)
   const playerRef = useRef(null)
-
-  const previewActive = isDesktop && hovered
+  const sectionRef = useRef(null)
   const playerReadyRef = useRef(false)
+
+  const autoPreview = !isDesktop || isTouchDevice
+  const previewActive = autoPreview ? isVisible : hovered
   const { trailer } = useMovieTrailer(movie?.id, previewActive || trailerOpen)
-  const previewRequested = previewActive && Boolean(trailer) && !trailerOpen
+  const playerFailed = failedTrailerKey !== null && failedTrailerKey === trailer?.key
+  const previewRequested = previewActive && Boolean(trailer) && !trailerOpen && !playerFailed
   const canPlayTrailer = useExclusiveTrailer(`hero:${movie?.id}`, previewRequested)
   const showTrailer = previewRequested && canPlayTrailer
 
   useEffect(() => {
+    if (!autoPreview) return undefined
+
+    const node = sectionRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') return undefined
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const nextVisible = entry.isIntersecting && entry.intersectionRatio >= 0.35
+        setIsVisible(nextVisible)
+        if (!nextVisible) {
+          setMuted(true)
+          setFailedTrailerKey(null)
+        }
+      },
+      { threshold: [0, 0.35, 0.6] },
+    )
+
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [autoPreview])
+
+  useEffect(() => {
     const handleMessage = (event) => {
-      if (!isYouTubePlayerReady(event, playerRef.current)) return
-      playerReadyRef.current = true
-      sendYouTubeCommand(playerRef.current, muted ? 'mute' : 'unMute')
+      if (event.source !== playerRef.current?.contentWindow) return
+
+      let data = event.data
+      if (typeof data === 'string') {
+        try {
+          data = JSON.parse(data)
+        } catch {
+          return
+        }
+      }
+      if (!data || typeof data !== 'object') return
+
+      if (data.event === 'onError' || data?.info?.playerError !== undefined) {
+        setFailedTrailerKey(trailer?.key ?? '__unknown__')
+        return
+      }
+
+      if (isYouTubePlayerReady(event, playerRef.current)) {
+        playerReadyRef.current = true
+        sendYouTubeCommand(playerRef.current, muted ? 'mute' : 'unMute')
+      }
     }
 
     window.addEventListener('message', handleMessage)
     return () => window.removeEventListener('message', handleMessage)
-  }, [muted])
+  }, [muted, trailer?.key])
 
   useEffect(() => {
     if (!showTrailer) {
@@ -65,9 +112,13 @@ function HeroBanner({ movie, eyebrow }) {
 
   return (
     <section
+      ref={sectionRef}
       className="relative isolate overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900"
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        if (!autoPreview) setHovered(true)
+      }}
       onMouseLeave={() => {
+        if (autoPreview) return
         setHovered(false)
         setMuted(true)
       }}
@@ -153,7 +204,7 @@ function HeroBanner({ movie, eyebrow }) {
             More info
           </Button>
 
-          {!isDesktop ? (
+          {trailer && !showTrailer ? (
             <Button
               type="button"
               variant="secondary"
@@ -166,7 +217,7 @@ function HeroBanner({ movie, eyebrow }) {
                 setTrailerOpen(true)
               }}
             >
-              Watch trailer
+              {isDesktop ? 'Watch trailer' : 'Open trailer'}
             </Button>
           ) : null}
         </div>
